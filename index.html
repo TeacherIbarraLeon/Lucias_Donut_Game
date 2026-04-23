@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Donut Dash: Connect 4</title>
+    <style>
+        :root {
+            --board-blue: #0077b6;
+            --slot-dark: #00b4d8;
+            --glazed: #ffb703;
+            --chocolate: #6d4c41;
+        }
+
+        body {
+            font-family: 'Arial Rounded MT Bold', sans-serif;
+            background-color: #caf0f8;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .container { text-align: center; }
+        h1 { color: #023e8a; text-shadow: 2px 2px white; }
+
+        .settings { margin-bottom: 20px; display: flex; gap: 10px; justify-content: center; }
+        select, button {
+            padding: 10px;
+            border-radius: 8px;
+            border: 2px solid var(--board-blue);
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        #status { font-size: 1.4rem; font-weight: bold; margin-bottom: 15px; color: #03045e; }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(7, 60px);
+            grid-template-rows: repeat(6, 60px);
+            gap: 10px;
+            background-color: var(--board-blue);
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 12px 24px rgba(0,0,0,0.2);
+        }
+
+        .cell {
+            width: 60px;
+            height: 60px;
+            background-color: var(--slot-dark);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.2rem;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .cell:hover:not(.p1):not(.p2) { background-color: #90e0ef; }
+
+        /* Donut Icons */
+        .cell.p1::after { content: "🥯"; } /* Glazed */
+        .cell.p1 { background-color: var(--glazed); }
+
+        .cell.p2::after { content: "🍩"; } /* Chocolate */
+        .cell.p2 { background-color: var(--chocolate); }
+
+        .win-anim {
+            animation: pulse 0.5s infinite alternate;
+            border: 3px solid white;
+        }
+
+        @keyframes pulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.1); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Donut Dash 🍩</h1>
+        
+        <div class="settings">
+            <select id="opponent">
+                <option value="ai">VS Computer</option>
+                <option value="friend">VS Friend</option>
+            </select>
+            <select id="difficulty">
+                <option value="easy">Mode: Easy</option>
+                <option value="hard">Mode: Hard</option>
+            </select>
+            <button id="reset">Reset</button>
+        </div>
+
+        <div id="status">Glazed's Turn</div>
+        <div id="board" class="board"></div>
+    </div>
+
+    <script>
+        const ROWS = 6, COLS = 7;
+        let board = [], currentPlayer = 1, gameOver = false;
+
+        const boardEl = document.getElementById('board');
+        const statusEl = document.getElementById('status');
+        const opponentEl = document.getElementById('opponent');
+        const diffEl = document.getElementById('difficulty');
+
+        function init() {
+            board = Array(ROWS).fill().map(() => Array(COLS).fill(0));
+            currentPlayer = 1;
+            gameOver = false;
+            statusEl.innerText = "Glazed's Turn";
+            createUI();
+        }
+
+        function createUI() {
+            boardEl.innerHTML = '';
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.onclick = () => makeMove(c);
+                    boardEl.appendChild(cell);
+                }
+            }
+        }
+
+        function makeMove(c) {
+            if (gameOver) return;
+
+            for (let r = ROWS - 1; r >= 0; r--) {
+                if (board[r][c] === 0) {
+                    board[r][c] = currentPlayer;
+                    drawPiece(r, c);
+                    
+                    if (checkWin(board, currentPlayer)) {
+                        statusEl.innerText = (currentPlayer === 1 ? "Glazed" : "Chocolate") + " Wins! 🎉";
+                        gameOver = true;
+                        return;
+                    }
+
+                    currentPlayer = currentPlayer === 1 ? 2 : 1;
+                    statusEl.innerText = (currentPlayer === 1 ? "Glazed" : "Chocolate") + "'s Turn";
+
+                    if (!gameOver && opponentEl.value === 'ai' && currentPlayer === 2) {
+                        setTimeout(aiTurn, 500);
+                    }
+                    return;
+                }
+            }
+        }
+
+        function drawPiece(r, c) {
+            const index = r * COLS + c;
+            boardEl.children[index].classList.add(currentPlayer === 1 ? 'p1' : 'p2');
+        }
+
+        function aiTurn() {
+            const col = diffEl.value === 'easy' ? getRandomMove() : getBestMove();
+            makeMove(col);
+        }
+
+        function getRandomMove() {
+            const valid = [...Array(COLS).keys()].filter(c => board[0][c] === 0);
+            return valid[Math.floor(Math.random() * valid.length)];
+        }
+
+        // Minimax Light for 'Hard' Mode
+        function getBestMove() {
+            let bestScore = -Infinity;
+            let move = 0;
+            for (let c = 0; c < COLS; c++) {
+                if (board[0][c] === 0) {
+                    let r = getRow(board, c);
+                    board[r][c] = 2;
+                    let score = minimax(board, 4, false);
+                    board[r][c] = 0;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        move = c;
+                    }
+                }
+            }
+            return move;
+        }
+
+        function minimax(b, depth, isMax) {
+            if (checkWin(b, 2)) return 10;
+            if (checkWin(b, 1)) return -10;
+            if (depth === 0) return 0;
+
+            if (isMax) {
+                let best = -Infinity;
+                for (let c = 0; c < COLS; c++) {
+                    if (b[0][c] === 0) {
+                        let r = getRow(b, c); b[r][c] = 2;
+                        best = Math.max(best, minimax(b, depth - 1, !isMax));
+                        b[r][c] = 0;
+                    }
+                }
+                return best;
+            } else {
+                let best = Infinity;
+                for (let c = 0; c < COLS; c++) {
+                    if (b[0][c] === 0) {
+                        let r = getRow(b, c); b[r][c] = 1;
+                        best = Math.min(best, minimax(b, depth - 1, !isMax));
+                        b[r][c] = 0;
+                    }
+                }
+                return best;
+            }
+        }
+
+        function getRow(b, c) {
+            for (let r = ROWS - 1; r >= 0; r--) if (b[r][c] === 0) return r;
+        }
+
+        function checkWin(b, p) {
+            // Horizontal
+            for (let r=0; r<ROWS; r++) for (let c=0; c<COLS-3; c++) 
+                if (b[r][c]==p && b[r][c+1]==p && b[r][c+2]==p && b[r][c+3]==p) return true;
+            // Vertical
+            for (let r=0; r<ROWS-3; r++) for (let c=0; c<COLS; c++) 
+                if (b[r][c]==p && b[r+1][c]==p && b[r+2][c]==p && b[r+3][c]==p) return true;
+            // Diagonals
+            for (let r=0; r<ROWS-3; r++) for (let c=0; c<COLS-3; c++) 
+                if (b[r][c]==p && b[r+1][c+1]==p && b[r+2][c+2]==p && b[r+3][c+3]==p) return true;
+            for (let r=3; r<ROWS; r++) for (let c=0; c<COLS-3; c++) 
+                if (b[r][c]==p && b[r-1][c+1]==p && b[r-2][c+2]==p && b[r-3][c+3]==p) return true;
+            return false;
+        }
+
+        document.getElementById('reset').onclick = init;
+        init();
+    </script>
+</body>
+</html>
